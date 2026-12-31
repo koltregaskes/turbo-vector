@@ -18,6 +18,7 @@ interface CrazyGamesGameModule {
 
 interface CrazyGamesSDK {
   game?: CrazyGamesGameModule;
+  init?: () => Promise<unknown>;
 }
 
 interface CrazyGamesGlobal {
@@ -31,38 +32,74 @@ declare global {
 }
 
 let gameplayActive = false;
+let startDelivered = false;
+let sdkReadyPromise: Promise<void> | null = null;
 
 function getSdk(): CrazyGamesSDK | null {
   if (typeof window === "undefined") return null;
   return window.CrazyGames?.SDK ?? null;
 }
 
+function ensureSdkReady(): Promise<void> | null {
+  const sdk = getSdk();
+  if (!sdk || typeof sdk.init !== "function") return null;
+  if (!sdkReadyPromise) {
+    sdkReadyPromise = Promise.resolve()
+      .then(() => sdk.init!())
+      .then(() => undefined)
+      .catch((error) => {
+        sdkReadyPromise = null;
+        console.warn("[crazygames] SDK init failed:", error);
+      });
+  }
+  return sdkReadyPromise;
+}
+
+function callWhenReady(call: () => void) {
+  const ready = ensureSdkReady();
+  if (!ready) {
+    call();
+    return;
+  }
+  void ready.then(call);
+}
+
 export function crazyGameplayStart(): void {
   if (gameplayActive) return;
   gameplayActive = true;
-  try {
-    getSdk()?.game?.gameplayStart?.();
-  } catch (error) {
-    console.warn("[crazygames] gameplayStart failed:", error);
-  }
+  callWhenReady(() => {
+    if (!gameplayActive) return;
+    try {
+      getSdk()?.game?.gameplayStart?.();
+      startDelivered = true;
+    } catch (error) {
+      console.warn("[crazygames] gameplayStart failed:", error);
+    }
+  });
 }
 
 export function crazyGameplayStop(): void {
   if (!gameplayActive) return;
   gameplayActive = false;
-  try {
-    getSdk()?.game?.gameplayStop?.();
-  } catch (error) {
-    console.warn("[crazygames] gameplayStop failed:", error);
-  }
+  callWhenReady(() => {
+    if (!startDelivered) return;
+    startDelivered = false;
+    try {
+      getSdk()?.game?.gameplayStop?.();
+    } catch (error) {
+      console.warn("[crazygames] gameplayStop failed:", error);
+    }
+  });
 }
 
 export function crazyHappytime(): void {
-  try {
-    getSdk()?.game?.happytime?.();
-  } catch (error) {
-    console.warn("[crazygames] happytime failed:", error);
-  }
+  callWhenReady(() => {
+    try {
+      getSdk()?.game?.happytime?.();
+    } catch (error) {
+      console.warn("[crazygames] happytime failed:", error);
+    }
+  });
 }
 
 export function isCrazyGamesEnvironment(): boolean {
