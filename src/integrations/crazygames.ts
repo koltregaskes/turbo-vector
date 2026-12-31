@@ -33,25 +33,29 @@ declare global {
 
 let gameplayActive = false;
 let startDelivered = false;
-let sdkReadyPromise: Promise<void> | null = null;
+let sdkReadyPromise: Promise<boolean> | null = null;
+let sdkRetryAfter = 0;
+const SDK_RETRY_BACKOFF_MS = 30_000;
 
 function getSdk(): CrazyGamesSDK | null {
   if (typeof window === "undefined") return null;
   return window.CrazyGames?.SDK ?? null;
 }
 
-function ensureSdkReady(): Promise<void> | null {
+function ensureSdkReady(): Promise<boolean> | null {
   const sdk = getSdk();
   if (!sdk || typeof sdk.init !== "function") return null;
-  if (!sdkReadyPromise) {
-    sdkReadyPromise = Promise.resolve()
-      .then(() => sdk.init!())
-      .then(() => undefined)
-      .catch((error) => {
-        sdkReadyPromise = null;
-        console.warn("[crazygames] SDK init failed:", error);
-      });
-  }
+  if (sdkReadyPromise) return sdkReadyPromise;
+  if (Date.now() < sdkRetryAfter) return Promise.resolve(false);
+  sdkReadyPromise = Promise.resolve()
+    .then(() => sdk.init!())
+    .then(() => true)
+    .catch((error) => {
+      sdkReadyPromise = null;
+      sdkRetryAfter = Date.now() + SDK_RETRY_BACKOFF_MS;
+      console.warn("[crazygames] SDK init failed:", error);
+      return false;
+    });
   return sdkReadyPromise;
 }
 
@@ -61,7 +65,13 @@ function callWhenReady(call: () => void) {
     call();
     return;
   }
-  void ready.then(call);
+  void ready.then((ok) => {
+    if (ok) call();
+  });
+}
+
+export function crazySdkWarmup(): void {
+  ensureSdkReady();
 }
 
 export function crazyGameplayStart(): void {
