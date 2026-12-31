@@ -1,4 +1,5 @@
-﻿import { RIVALS, TRACK_VARIANTS, UPGRADE_DEFINITIONS } from "./content";
+﻿import { crazySdkWarmup } from "../integrations/crazygames";
+import { RIVALS, TRACK_VARIANTS, UPGRADE_DEFINITIONS } from "./content";
 import { TurboVectorRuntime } from "./runtime";
 import { ChampionshipManager, describeCupResult } from "./simulation/championship";
 import type {
@@ -393,6 +394,7 @@ export function createTurboVectorApp(root: HTMLElement, options: TurboVectorAppO
   runtime.setAudioOptions(manager.getProfile().options);
   runtime.startSession(manager.createAttractSession());
   runtime.startMenuTheme();
+  crazySdkWarmup();
 
   function renderAll() {
     root.dataset.screen = state.screen;
